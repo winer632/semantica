@@ -32,6 +32,7 @@ import copy
 import inspect
 import json
 import threading
+from urllib.parse import quote
 
 from .schemas import ProvenanceEntry, SourceReference, AgentRecord, ActivityRecord
 from .storage import ProvenanceStorage, InMemoryStorage, SQLiteStorage
@@ -44,6 +45,13 @@ from ..utils.logging import get_logger
 # entity_id co-resolve to the same namespace instead of two different
 # placeholder domains.
 DEFAULT_BASE_URI = "https://semantica.dev/ns#"
+
+# Characters that are already legal in an RFC 3986 fragment (pchar / "/" / "?")
+# and therefore must NOT be percent-encoded when an identifier is appended to
+# DEFAULT_BASE_URI in export_prov(). Anything outside this set -- notably the
+# space, and the '<' '>' '"' '{' '}' '|' '\' '^' '`' that Turtle forbids
+# outright -- gets escaped so serialization cannot fail on it.
+_IRI_SAFE_CHARS = "-._~!$&'()*+,;=:@/?"
 
 
 @contextmanager
@@ -1226,7 +1234,16 @@ class ProvenanceManager:
         g.bind("ex", EX)
 
         def uri(entity_id: Any) -> URIRef:
-            return URIRef(EX[str(entity_id)])
+            # Percent-encode characters that are illegal in an IRI before
+            # concatenating onto the namespace. Identifiers routinely contain
+            # spaces (entity names like "Cobalt Systems" come straight from
+            # the extractors), and an unescaped space makes rdflib raise on
+            # serialization -- so every export died as soon as one such
+            # entity was tracked. _IRI_SAFE_CHARS keeps the characters that
+            # are already legal in a fragment/path unescaped, so IDs that
+            # worked before (including file-path sources like
+            # "docs/report.txt") mint exactly the same URI as they did.
+            return URIRef(EX[quote(str(entity_id), safe=_IRI_SAFE_CHARS)])
 
         for e in self.storage.retrieve_all():
             ent_uri = uri(e.entity_id)

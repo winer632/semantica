@@ -1672,3 +1672,67 @@ class TestActivityTimingAcrossWrappers:
         assert entry["activity_ended_at_time"] is not None
 
 
+
+
+class TestExportProvIriEscaping:
+    """export_prov() must not die on identifiers containing IRI-illegal chars.
+
+    Entity IDs flow straight from the extractors, so names like
+    "Cobalt Systems" are the norm rather than the exception. The space was
+    concatenated onto the namespace unescaped, and rdflib refuses to serialize
+    an invalid IRI -- so a single such entity took down the whole export, in
+    every format.
+    """
+
+    def test_entity_id_with_space_serializes_to_valid_turtle(self):
+        rdflib = pytest.importorskip("rdflib")
+        prov_mgr = ProvenanceManager()
+        prov_mgr.track_entity("Cobalt Systems", source="incident_report.txt")
+
+        ttl = prov_mgr.export_prov(format="turtle")
+
+        assert "Cobalt%20Systems" in ttl
+        # Parses back cleanly — i.e. it is genuinely valid Turtle, not just a
+        # string that happens to contain the entity.
+        assert len(rdflib.Graph().parse(data=ttl, format="turtle")) > 0
+
+    @pytest.mark.parametrize("fmt", ["turtle", "ntriples", "jsonld"])
+    def test_every_format_survives_an_id_with_a_space(self, fmt):
+        prov_mgr = ProvenanceManager()
+        prov_mgr.track_entity("Northwind Analytics", source="vendor profile.txt")
+
+        assert prov_mgr.export_prov(format=fmt)
+
+    def test_ids_that_were_already_valid_keep_their_uri(self):
+        """Escaping must not silently re-point existing identifiers."""
+        prov_mgr = ProvenanceManager()
+        prov_mgr.track_entity("e_plain", source="doc1")
+        # '/' and ':' are legal in a fragment, so path- and URN-shaped ids that
+        # serialized fine before must still mint byte-identical URIs.
+        prov_mgr.track_entity("docs/report.txt", source="doc1")
+        prov_mgr.track_entity("urn:acme:entity-7", source="doc1")
+
+        ttl = prov_mgr.export_prov(format="turtle")
+
+        assert "e_plain" in ttl
+        assert "%5F" not in ttl
+        assert "docs/report.txt" in ttl
+        assert "urn:acme:entity-7" in ttl
+        assert "%2F" not in ttl
+        assert "%3A" not in ttl
+
+    def test_agent_and_activity_ids_are_escaped_too(self):
+        rdflib = pytest.importorskip("rdflib")
+        prov_mgr = ProvenanceManager()
+        prov_mgr.track_entity(
+            "e1",
+            source="doc1",
+            agent_id="Alice Smith",
+            activity_id="manual review",
+        )
+
+        ttl = prov_mgr.export_prov(format="turtle")
+
+        assert "Alice%20Smith" in ttl
+        assert "manual%20review" in ttl
+        assert len(rdflib.Graph().parse(data=ttl, format="turtle")) > 0
