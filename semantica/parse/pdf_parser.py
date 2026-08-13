@@ -33,6 +33,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
+import pdfplumber
+
 from ..utils.exceptions import ProcessingError, ValidationError
 from ..utils.logging import get_logger
 from ..utils.progress_tracker import get_progress_tracker
@@ -116,13 +118,6 @@ class PDFParser:
                 raise ValidationError(f"File is not a PDF: {file_path}")
 
             try:
-                try:
-                    import pdfplumber
-                except ImportError:
-                    raise ProcessingError(
-                        "pdfplumber is required for PDF parsing. "
-                        "Install with: pip install pdfplumber"
-                    )
                 with pdfplumber.open(str(file_path)) as pdf:
                     # Extract metadata
                     metadata = self._extract_metadata(pdf)
@@ -130,7 +125,16 @@ class PDFParser:
 
                     # Extract pages
                     pages = []
-                    page_numbers = options.get("pages", range(len(pdf.pages)))
+                    # `extract_text`/`extract_tables` forward their `pages`
+                    # argument unconditionally, so an explicit None arrives
+                    # here for the common "all pages" call. dict.get() only
+                    # falls back when the key is absent, not when it is
+                    # present-but-None, so the default below was skipped and
+                    # iteration blew up with "'NoneType' object is not
+                    # iterable". Treat None as "every page".
+                    page_numbers = options.get("pages")
+                    if page_numbers is None:
+                        page_numbers = range(len(pdf.pages))
 
                     self.progress_tracker.update_tracking(
                         tracking_id, message=f"Parsing {len(pdf.pages)} pages"

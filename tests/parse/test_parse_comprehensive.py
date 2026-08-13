@@ -296,3 +296,94 @@ This is the body.
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestPDFParserPagesDefault(unittest.TestCase):
+    """`pages=None` must mean "every page", not crash.
+
+    `extract_text`/`extract_tables`/`extract_images` all forward their `pages`
+    argument to `parse()` unconditionally, so the default `None` arrives as an
+    explicit keyword. `parse()` read it with
+    `options.get("pages", range(len(pdf.pages)))`, and dict.get() only falls
+    back when the key is *absent* -- a present-but-None value passed straight
+    through and iteration raised "'NoneType' object is not iterable". Every
+    no-argument `PDFParser().extract_text(path)` call therefore failed.
+    """
+
+    def _mock_pdf(self, mock_pdfplumber, page_texts):
+        pages = []
+        for text in page_texts:
+            page = MagicMock()
+            page.extract_text.return_value = text
+            page.extract_tables.return_value = []
+            pages.append(page)
+        pdf = MagicMock()
+        pdf.pages = pages
+        pdf.metadata = {"Title": "Multi-page"}
+        ctx = MagicMock()
+        ctx.__enter__.return_value = pdf
+        ctx.__exit__.return_value = None
+        mock_pdfplumber.open.return_value = ctx
+
+    def _tmp_pdf(self):
+        with tempfile.NamedTemporaryFile(mode="wb", delete=False, suffix=".pdf") as tmp:
+            tmp.write(b"dummy pdf content")
+            return tmp.name
+
+    @patch("semantica.parse.pdf_parser.pdfplumber")
+    def test_extract_text_without_pages_reads_all_pages(self, mock_pdfplumber):
+        self._mock_pdf(mock_pdfplumber, ["First page", "Second page"])
+        path = self._tmp_pdf()
+        try:
+            text = PDFParser().extract_text(path)
+        finally:
+            os.remove(path)
+
+        self.assertIn("First page", text)
+        self.assertIn("Second page", text)
+
+    @patch("semantica.parse.pdf_parser.pdfplumber")
+    def test_explicit_page_selection_still_narrows(self, mock_pdfplumber):
+        self._mock_pdf(mock_pdfplumber, ["First page", "Second page"])
+        path = self._tmp_pdf()
+        try:
+            text = PDFParser().extract_text(path, pages=[1])
+        finally:
+            os.remove(path)
+
+        self.assertIn("Second page", text)
+        self.assertNotIn("First page", text)
+
+    @patch("semantica.parse.pdf_parser.pdfplumber")
+    def test_extract_tables_without_pages_does_not_raise(self, mock_pdfplumber):
+        self._mock_pdf(mock_pdfplumber, ["First page"])
+        path = self._tmp_pdf()
+        try:
+            tables = PDFParser().extract_tables(path)
+        finally:
+            os.remove(path)
+
+        self.assertIsInstance(tables, list)
+
+
+class TestPdfplumberIsADeclaredDependency(unittest.TestCase):
+    """pdfplumber backs a format the base install advertises, so it must be a
+    real dependency imported at module scope like every sibling parser
+    (`docx_parser.Document`, `html_parser.BeautifulSoup`, ...). It used to be
+    imported lazily inside `parse()` and was declared in no extra at all, so
+    `pip install semantica` produced a PDFParser that raised on first use."""
+
+    def test_module_level_import_exists(self):
+        from semantica.parse import pdf_parser
+
+        self.assertTrue(hasattr(pdf_parser, "pdfplumber"))
+
+    def test_declared_in_core_dependencies(self):
+        import re
+
+        pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
+        core = re.search(
+            r"^dependencies = \[(.*?)^\]", pyproject.read_text(), re.S | re.M
+        )
+        self.assertIsNotNone(core, "could not locate core dependencies block")
+        self.assertIn("pdfplumber", core.group(1))
