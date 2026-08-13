@@ -269,7 +269,12 @@ class DataExporter:
             ProcessingError: If table export fails
         """
         try:
-            from sqlalchemy import inspect
+            # `text` is used below to wrap the SELECT/COUNT statements. It was
+            # missing from this import, so every export raised NameError, which
+            # the caller's except-block turned into a logged warning and an empty
+            # result -- ingest_database() reported success while returning
+            # {"tables": {}}.
+            from sqlalchemy import inspect, text
             inspector = inspect(connection)
 
             # Get column information
@@ -704,6 +709,8 @@ class DBIngestor:
             ...     min_age=18
             ... )
         """
+        from sqlalchemy import text  # used to wrap the query below
+
         connector = DatabaseConnector("", **self.config)
         engine = connector.connect(connection_string)
 

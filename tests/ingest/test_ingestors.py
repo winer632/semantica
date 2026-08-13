@@ -59,13 +59,15 @@ class TestFileIngestor:
 class TestWebIngestor:
     def test_ingest_url(self):
         # Patch Session to return a mock session
-        with patch("requests.Session") as MockSession:
-            mock_session_instance = MockSession.return_value
+        # WebIngestor never calls requests directly: it goes through
+        # request_with_ssrf_guard, which resolves DNS before issuing the
+        # request. Patching requests.Session left the real fetch in place.
+        with patch("semantica.ingest.web_ingestor.request_with_ssrf_guard") as mock_fetch:
             mock_response = MagicMock()
             mock_response.status_code = 200
             mock_response.text = "<html><head><title>Test Page</title></head><body><p>Test content</p></body></html>"
             mock_response.content = b"<html>...</html>"
-            mock_session_instance.get.return_value = mock_response
+            mock_fetch.return_value = mock_response
 
             # Also patch RobotsChecker to avoid real network calls
             with patch("semantica.ingest.web_ingestor.RobotsChecker.can_fetch", return_value=True):
@@ -133,12 +135,14 @@ class TestUnifiedIngest:
 
     def test_ingest_web_dispatch(self):
         # Patch Session to return a mock session
-        with patch("requests.Session") as MockSession:
-            mock_session_instance = MockSession.return_value
+        # WebIngestor never calls requests directly: it goes through
+        # request_with_ssrf_guard, which resolves DNS before issuing the
+        # request. Patching requests.Session left the real fetch in place.
+        with patch("semantica.ingest.web_ingestor.request_with_ssrf_guard") as mock_fetch:
             mock_response = MagicMock()
             mock_response.status_code = 200
             mock_response.text = "<html><title>Web</title></html>"
-            mock_session_instance.get.return_value = mock_response
+            mock_fetch.return_value = mock_response
 
             # Also patch RobotsChecker to avoid real network calls
             with patch("semantica.ingest.web_ingestor.RobotsChecker.can_fetch", return_value=True):

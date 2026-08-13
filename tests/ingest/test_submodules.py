@@ -21,14 +21,15 @@ from semantica.ingest.stream_ingestor import StreamIngestor
 
 class TestRESTIngestor:
     def test_ingest_endpoint(self):
-        with patch("requests.Session") as MockSession:
-            mock_session = MockSession.return_value
+        # RESTIngestor fetches through request_with_ssrf_guard, which resolves
+        # DNS itself -- patching requests.Session never intercepted anything.
+        with patch("semantica.ingest.api_ingestor.request_with_ssrf_guard") as mock_fetch:
             mock_response = MagicMock()
             mock_response.status_code = 200
             mock_response.json.return_value = {"key": "value"}
             mock_response.headers = {"Content-Type": "application/json"}
             # The ingestor uses session.request generic method
-            mock_session.request.return_value = mock_response
+            mock_fetch.return_value = mock_response
             
             ingestor = RESTIngestor()
             data = ingestor.ingest_endpoint("https://api.example.com/data")
@@ -40,8 +41,9 @@ class TestRESTIngestor:
             assert data.response_status == 200
 
     def test_paginated_fetch(self):
-        with patch("requests.Session") as MockSession:
-            mock_session = MockSession.return_value
+        # RESTIngestor fetches through request_with_ssrf_guard, which resolves
+        # DNS itself -- patching requests.Session never intercepted anything.
+        with patch("semantica.ingest.api_ingestor.request_with_ssrf_guard") as mock_fetch:
             
             # First page
             mock_resp1 = MagicMock()
@@ -56,7 +58,7 @@ class TestRESTIngestor:
             mock_resp2.json.return_value = {"items": [3, 4], "next_page": None}
             mock_resp2.headers = {}
             
-            mock_session.request.side_effect = [mock_resp1, mock_resp2]
+            mock_fetch.side_effect = [mock_resp1, mock_resp2]
             
             ingestor = RESTIngestor()
             # Note: paginated_fetch uses self.ingest_endpoint internally

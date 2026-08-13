@@ -99,13 +99,14 @@ class TestNotebook02DataIngestion:
             assert can_fetch is True
     
         # WebIngestor
-        # Patch Session to return a mock session
-        with patch("requests.Session") as MockSession:
-            mock_session_instance = MockSession.return_value
+        # Patch the SSRF-guarded fetch: WebIngestor never calls requests
+        # directly, so patching requests.Session left the real request (and its
+        # DNS resolution) in place.
+        with patch("semantica.ingest.web_ingestor.request_with_ssrf_guard") as mock_fetch:
             mock_response = MagicMock()
             mock_response.status_code = 200
             mock_response.text = "<html><title>Web</title></html>"
-            mock_session_instance.get.return_value = mock_response
+            mock_fetch.return_value = mock_response
 
             web_ingestor = WebIngestor(delay=0.1)
             # Patch RobotsChecker.can_fetch globally for WebIngestor usage
