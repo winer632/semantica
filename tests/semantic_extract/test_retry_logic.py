@@ -10,41 +10,30 @@ import importlib.util
 # Add project root to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-# Save originals before injecting mocks so they can be restored after import.
-_MOCKED_MODULES = ["spacy", "instructor", "groq", "openai", "sentence_transformers", "transformers"]
-_original_modules = {k: sys.modules.get(k) for k in _MOCKED_MODULES}
+from tests.module_mocks import make_mocks, mocked_modules
 
-# Mock external dependencies with __spec__ for importlib checks
-mock_spacy = MagicMock()
-mock_spacy.__spec__ = MagicMock()
-sys.modules["spacy"] = mock_spacy
+# Mock external dependencies with __spec__ for importlib checks.
+#
+# Restoring only these six entries after the imports below is not enough: the
+# semantica.semantic_extract modules imported here bind the mocks at import
+# time and stay cached, so every later test file got the mock-bound copies.
+# purge= drops that subpackage on entry (so this file imports it cleanly under
+# its own mocks) and again on exit (so the next file re-imports it for real).
+_MOCK_MODULES = make_mocks(
+    "spacy", "instructor", "groq", "openai", "sentence_transformers",
+    "transformers",
+)
+for _name in ("spacy", "openai", "transformers"):
+    _MOCK_MODULES[_name].__spec__ = MagicMock()
 
-sys.modules["instructor"] = MagicMock()
-sys.modules["groq"] = MagicMock()
+mock_spacy = _MOCK_MODULES["spacy"]
+mock_openai = _MOCK_MODULES["openai"]
+mock_transformers = _MOCK_MODULES["transformers"]
 
-# Better mock for openai
-mock_openai = MagicMock()
-mock_openai.__spec__ = MagicMock()
-sys.modules["openai"] = mock_openai
-
-# Mock sentence_transformers and transformers to avoid heavy imports and dependency checks
-sys.modules["sentence_transformers"] = MagicMock()
-mock_transformers = MagicMock()
-mock_transformers.__spec__ = MagicMock()
-sys.modules["transformers"] = mock_transformers
-
-from semantica.semantic_extract import NERExtractor
-from semantica.semantic_extract.methods import extract_entities_llm, _extract_entities_chunked, extract_relations_llm, extract_triplets_llm
-from semantica.semantic_extract.providers import BaseProvider
-
-# Restore real sys.modules entries now that the mocks have served their purpose
-# for the imports above. Leaving them in place would poison other test modules
-# (e.g. test_pr482_deepseek_openai) that need the real packages at test run time.
-for _key, _original in _original_modules.items():
-    if _original is None:
-        sys.modules.pop(_key, None)
-    else:
-        sys.modules[_key] = _original
+with mocked_modules(_MOCK_MODULES):
+    from semantica.semantic_extract import NERExtractor
+    from semantica.semantic_extract.methods import extract_entities_llm, _extract_entities_chunked, extract_relations_llm, extract_triplets_llm
+    from semantica.semantic_extract.providers import BaseProvider
 
 
 class EntitiesResponse(BaseModel):

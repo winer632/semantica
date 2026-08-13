@@ -4,24 +4,23 @@ from unittest.mock import MagicMock, patch
 import sys
 import numpy as np
 
-# Mock heavy libraries before importing visualization modules
-sys.modules['matplotlib'] = MagicMock()
-sys.modules['matplotlib.pyplot'] = MagicMock()
-sys.modules['matplotlib.colors'] = MagicMock()
-sys.modules['matplotlib.patches'] = MagicMock()
-sys.modules['plotly'] = MagicMock()
-sys.modules['plotly.express'] = MagicMock()
-sys.modules['plotly.graph_objects'] = MagicMock()
-sys.modules['plotly.subplots'] = MagicMock()
-sys.modules['seaborn'] = MagicMock()
-sys.modules['umap'] = MagicMock()
-sys.modules['sklearn'] = MagicMock()
-sys.modules['sklearn.decomposition'] = MagicMock()
-sys.modules['sklearn.manifold'] = MagicMock()
+from tests.module_mocks import make_mocks, mocked_modules
 
-from semantica.visualization.analytics_visualizer import AnalyticsVisualizer
-from semantica.visualization.embedding_visualizer import EmbeddingVisualizer
-from semantica.visualization.utils.color_schemes import ColorScheme
+# Mock the heavy libraries only while the visualization modules are imported
+# (and, via setUp below, while each test runs). These used to be assigned into
+# sys.modules permanently, which left the MagicMocks installed for every test
+# module imported afterwards -- sklearn and plotly especially.
+_HEAVY_MODULES = make_mocks(
+    'matplotlib', 'matplotlib.pyplot', 'matplotlib.colors',
+    'matplotlib.patches', 'plotly', 'plotly.express',
+    'plotly.graph_objects', 'plotly.subplots', 'seaborn', 'umap',
+    'sklearn', 'sklearn.decomposition', 'sklearn.manifold',
+)
+
+with mocked_modules(_HEAVY_MODULES, purge='semantica.visualization'):
+    from semantica.visualization.analytics_visualizer import AnalyticsVisualizer
+    from semantica.visualization.embedding_visualizer import EmbeddingVisualizer
+    from semantica.visualization.utils.color_schemes import ColorScheme
 
 class TestVisualizationAdvanced(unittest.TestCase):
 
@@ -29,6 +28,14 @@ class TestVisualizationAdvanced(unittest.TestCase):
         self.mock_logger = MagicMock()
         self.mock_tracker = MagicMock()
         
+        # The visualization methods import plotly/sklearn lazily inside the
+        # call, so the mocks have to be live for the duration of each test too
+        # -- not just while this module was imported. Scoping it to the test
+        # (instead of mutating sys.modules once at import) is what keeps the
+        # mocks from leaking into unrelated test modules.
+        self._module_mocks = mocked_modules(_HEAVY_MODULES)
+        self._module_mocks.__enter__()
+
         self.patchers = [
             patch('semantica.visualization.analytics_visualizer.get_logger', return_value=self.mock_logger),
             patch('semantica.visualization.analytics_visualizer.get_progress_tracker', return_value=self.mock_tracker),
@@ -42,6 +49,7 @@ class TestVisualizationAdvanced(unittest.TestCase):
     def tearDown(self):
         for p in self.patchers:
             p.stop()
+        self._module_mocks.__exit__(None, None, None)
 
     # --- AnalyticsVisualizer Tests ---
     def test_analytics_viz_init(self):

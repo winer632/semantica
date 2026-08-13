@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import MagicMock, patch, ANY
 import sys
+
+from tests.module_mocks import ModuleMockMixin, make_mocks, mocked_modules
 import types
 
 # Helper to create a mock package
@@ -12,24 +14,32 @@ def mock_package(name):
 
 # Mock libraries before importing module under test
 # We need to ensure matplotlib behaves like a package for seaborn
-sys.modules['matplotlib'] = MagicMock()
-sys.modules['matplotlib.colors'] = MagicMock()
-sys.modules['matplotlib.pyplot'] = MagicMock()
-sys.modules['matplotlib.patches'] = MagicMock()
-sys.modules['plotly'] = MagicMock()
-sys.modules['plotly.express'] = MagicMock()
-sys.modules['plotly.graph_objects'] = MagicMock()
-sys.modules['plotly.subplots'] = MagicMock()
-sys.modules['graphviz'] = MagicMock()
-sys.modules['seaborn'] = MagicMock()
 
-from semantica.visualization.kg_visualizer import KGVisualizer
-from semantica.visualization.ontology_visualizer import OntologyVisualizer
-from semantica.visualization.utils.color_schemes import ColorScheme
 
-class TestVisualization(unittest.TestCase):
+_HEAVY_MODULES = make_mocks(
+    'matplotlib',
+    'matplotlib.colors',
+    'matplotlib.pyplot',
+    'matplotlib.patches',
+    'plotly',
+    'plotly.express',
+    'plotly.graph_objects',
+    'plotly.subplots',
+    'graphviz',
+    'seaborn',
+)
+
+with mocked_modules(_HEAVY_MODULES, purge='semantica.visualization'):
+    from semantica.visualization.kg_visualizer import KGVisualizer
+    from semantica.visualization.ontology_visualizer import OntologyVisualizer
+    from semantica.visualization.utils.color_schemes import ColorScheme
+
+class TestVisualization(ModuleMockMixin, unittest.TestCase):
+
+    heavy_modules = _HEAVY_MODULES
 
     def setUp(self):
+        super().setUp()
         self.mock_logger = MagicMock()
         self.mock_tracker = MagicMock()
         

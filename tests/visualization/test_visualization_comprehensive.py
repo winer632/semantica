@@ -1,40 +1,50 @@
 import unittest
 from unittest.mock import MagicMock, patch
 import sys
+
+from tests.module_mocks import ModuleMockMixin, make_mocks, mocked_modules
 import numpy as np
 from pathlib import Path
 
 import pytest
 # Mock heavy libraries before importing visualization modules
-sys.modules['matplotlib'] = MagicMock()
-sys.modules['matplotlib.pyplot'] = MagicMock()
-sys.modules['matplotlib.colors'] = MagicMock()
-sys.modules['matplotlib.patches'] = MagicMock()
-sys.modules['plotly'] = MagicMock()
-sys.modules['plotly.express'] = MagicMock()
-sys.modules['plotly.graph_objects'] = MagicMock()
-sys.modules['plotly.subplots'] = MagicMock()
-sys.modules['seaborn'] = MagicMock()
-sys.modules['umap'] = MagicMock()
-sys.modules['sklearn'] = MagicMock()
-sys.modules['sklearn.decomposition'] = MagicMock()
-sys.modules['sklearn.manifold'] = MagicMock()
-sys.modules['networkx'] = MagicMock()
-sys.modules['graphviz'] = MagicMock()
 
 # Import visualizers
-from semantica.visualization.kg_visualizer import KGVisualizer
-from semantica.visualization.ontology_visualizer import OntologyVisualizer
-from semantica.visualization.embedding_visualizer import EmbeddingVisualizer
-from semantica.visualization.semantic_network_visualizer import SemanticNetworkVisualizer
-from semantica.visualization.analytics_visualizer import AnalyticsVisualizer
-from semantica.visualization.temporal_visualizer import TemporalVisualizer
-from semantica.visualization.utils.color_schemes import ColorScheme
 
 pytestmark = pytest.mark.integration
-class TestVisualizationComprehensive(unittest.TestCase):
+_HEAVY_MODULES = make_mocks(
+    'matplotlib',
+    'matplotlib.pyplot',
+    'matplotlib.colors',
+    'matplotlib.patches',
+    'plotly',
+    'plotly.express',
+    'plotly.graph_objects',
+    'plotly.subplots',
+    'seaborn',
+    'umap',
+    'sklearn',
+    'sklearn.decomposition',
+    'sklearn.manifold',
+    'networkx',
+    'graphviz',
+)
+
+with mocked_modules(_HEAVY_MODULES, purge='semantica.visualization'):
+    from semantica.visualization.kg_visualizer import KGVisualizer
+    from semantica.visualization.ontology_visualizer import OntologyVisualizer
+    from semantica.visualization.embedding_visualizer import EmbeddingVisualizer
+    from semantica.visualization.semantic_network_visualizer import SemanticNetworkVisualizer
+    from semantica.visualization.analytics_visualizer import AnalyticsVisualizer
+    from semantica.visualization.temporal_visualizer import TemporalVisualizer
+    from semantica.visualization.utils.color_schemes import ColorScheme
+
+class TestVisualizationComprehensive(ModuleMockMixin, unittest.TestCase):
+
+    heavy_modules = _HEAVY_MODULES
 
     def setUp(self):
+        super().setUp()
         self.mock_logger = MagicMock()
         self.mock_tracker = MagicMock()
         

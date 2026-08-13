@@ -6,22 +6,33 @@ import os
 # Add project root to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-# Mock dependencies to avoid import hangs and external calls
-sys.modules['spacy'] = MagicMock()
-sys.modules['semantica.semantic_extract.methods'] = MagicMock()
-sys.modules['semantica.utils.logging'] = MagicMock()
-sys.modules['semantica.utils.progress_tracker'] = MagicMock()
-sys.modules['semantica.semantic_extract.providers'] = MagicMock()
+# Mock dependencies to avoid import hangs and external calls.
+#
+# These were previously assigned into sys.modules and never removed. Three of
+# them -- semantica.utils.logging, semantica.utils.progress_tracker and
+# semantica.semantic_extract.providers -- are imported by most of the package,
+# so every test module collected after this one got MagicMocks instead of the
+# real thing. That single leak accounted for the bulk of the suite's failures,
+# and it only showed up in full runs: each affected file passed on its own.
+from tests.module_mocks import ModuleMockMixin, make_mocks, mocked_modules
+
+_MOCK_MODULES = make_mocks(
+    'spacy',
+    'semantica.semantic_extract.methods',
+    'semantica.utils.logging',
+    'semantica.utils.progress_tracker',
+    'semantica.semantic_extract.providers',
+)
 
 # Mock get_logger and get_progress_tracker
 mock_logger = MagicMock()
-sys.modules['semantica.utils.logging'].get_logger.return_value = mock_logger
+_MOCK_MODULES['semantica.utils.logging'].get_logger.return_value = mock_logger
 
 mock_tracker = MagicMock()
-sys.modules['semantica.utils.progress_tracker'].get_progress_tracker.return_value = mock_tracker
+_MOCK_MODULES['semantica.utils.progress_tracker'].get_progress_tracker.return_value = mock_tracker
 
 # Mock the methods module functions specifically
-mock_methods = sys.modules['semantica.semantic_extract.methods']
+mock_methods = _MOCK_MODULES['semantica.semantic_extract.methods']
 mock_methods.get_entity_method = MagicMock()
 mock_methods.get_relation_method = MagicMock()
 mock_methods.get_triplet_method = MagicMock()
@@ -38,15 +49,18 @@ mock_methods.get_triplet_method.return_value = mock_extract_triplets_hf
 
 # Now import the classes under test
 # We need to patch where they import 'methods' locally if they do
-with patch.dict(sys.modules):
+with mocked_modules(_MOCK_MODULES, purge='semantica.semantic_extract'):
     from semantica.semantic_extract.ner_extractor import NERExtractor
     from semantica.semantic_extract.relation_extractor import RelationExtractor
     from semantica.semantic_extract.triplet_extractor import TripletExtractor
     from semantica.semantic_extract.ner_extractor import Entity
     from semantica.semantic_extract.relation_extractor import Relation
 
-class TestExtractorsDispatch(unittest.TestCase):
+class TestExtractorsDispatch(ModuleMockMixin, unittest.TestCase):
+    heavy_modules = _MOCK_MODULES
+
     def setUp(self):
+        super().setUp()
         self.mock_extract_entities_hf = mock_extract_entities_hf
         self.mock_extract_relations_hf = mock_extract_relations_hf
         self.mock_extract_triplets_hf = mock_extract_triplets_hf
