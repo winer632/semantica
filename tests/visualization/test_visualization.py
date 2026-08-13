@@ -29,7 +29,7 @@ _HEAVY_MODULES = make_mocks(
     'seaborn',
 )
 
-with mocked_modules(_HEAVY_MODULES, purge='semantica.visualization'):
+with mocked_modules(_HEAVY_MODULES):
     from semantica.visualization.kg_visualizer import KGVisualizer
     from semantica.visualization.ontology_visualizer import OntologyVisualizer
     from semantica.visualization.utils.color_schemes import ColorScheme
@@ -71,14 +71,20 @@ class TestVisualization(ModuleMockMixin, unittest.TestCase):
         self.assertIsInstance(viz, OntologyVisualizer)
         self.assertEqual(viz.color_scheme, ColorScheme.DEFAULT)
 
-    @patch('semantica.visualization.kg_visualizer.ForceDirectedLayout')
-    @patch('semantica.visualization.kg_visualizer.HierarchicalLayout')
-    @patch('semantica.visualization.kg_visualizer.CircularLayout')
-    def test_kg_visualizer_layouts_init(self, mock_circ, mock_hier, mock_force):
+    def test_kg_visualizer_layouts_init(self):
+        # Assert on the constructed objects rather than patching
+        # semantica.visualization.kg_visualizer.<Layout>: patch() re-imports
+        # the module by name, so any test file that drops the package from the
+        # module cache leaves this patching a different module object than the
+        # KGVisualizer imported here was built from, and the call is never seen.
         viz = KGVisualizer()
-        mock_force.assert_called()
-        mock_hier.assert_called()
-        mock_circ.assert_called()
+
+        for attr in ("force_layout", "hierarchical_layout", "circular_layout"):
+            self.assertIsNotNone(getattr(viz, attr, None), f"{attr} not initialised")
+
+        self.assertEqual(type(viz.force_layout).__name__, "ForceDirectedLayout")
+        self.assertEqual(type(viz.hierarchical_layout).__name__, "HierarchicalLayout")
+        self.assertEqual(type(viz.circular_layout).__name__, "CircularLayout")
 
     # We can add more specific tests if we know the methods. 
     # Since we mocked the heavy libraries, we can try calling visualize methods

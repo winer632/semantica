@@ -99,10 +99,20 @@ class TestVisualizationAdvanced(unittest.TestCase):
         
         import plotly.graph_objects as go
         
-        # Mock UMAP/TSNE/PCA
-        with patch('semantica.visualization.embedding_visualizer.umap') as mock_umap, \
-             patch('semantica.visualization.embedding_visualizer.TSNE') as mock_tsne, \
-             patch('semantica.visualization.embedding_visualizer.PCA') as mock_pca:
+        # Patch the globals the method actually reads.
+        #
+        # patch("semantica.visualization.embedding_visualizer.umap") resolves
+        # the name through sys.modules, and sys.modules[...] is not necessarily
+        # the module this class came from -- any test file that drops the
+        # package from the cache causes a re-import, so the name now maps to a
+        # different module object. The patch then lands somewhere the instance
+        # never looks, real UMAP runs, and the test hangs in numba JIT.
+        # __globals__ is the defining module's namespace, whatever else has
+        # happened to sys.modules.
+        ev_globals = EmbeddingVisualizer._reduce_dimensions.__globals__
+        mock_umap, mock_tsne, mock_pca = MagicMock(), MagicMock(), MagicMock()
+        with patch.dict(ev_globals, {'umap': mock_umap, 'TSNE': mock_tsne,
+                                     'PCA': mock_pca}):
             
             # Setup mock returns
             mock_reducer = MagicMock()

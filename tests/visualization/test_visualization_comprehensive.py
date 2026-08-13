@@ -26,7 +26,6 @@ _HEAVY_MODULES = make_mocks(
     'sklearn',
     'sklearn.decomposition',
     'sklearn.manifold',
-    'networkx',
     'graphviz',
 )
 
@@ -62,12 +61,12 @@ class TestVisualizationComprehensive(ModuleMockMixin, unittest.TestCase):
             patch('semantica.visualization.analytics_visualizer.get_progress_tracker', return_value=self.mock_tracker),
             patch('semantica.visualization.temporal_visualizer.get_logger', return_value=self.mock_logger),
             patch('semantica.visualization.temporal_visualizer.get_progress_tracker', return_value=self.mock_tracker),
-            # Mock Layouts
-            patch('semantica.visualization.kg_visualizer.ForceDirectedLayout', MagicMock()),
-            patch('semantica.visualization.kg_visualizer.HierarchicalLayout', MagicMock()),
-            patch('semantica.visualization.kg_visualizer.CircularLayout', MagicMock()),
-            patch('semantica.visualization.ontology_visualizer.HierarchicalLayout', MagicMock()),
-            patch('semantica.visualization.semantic_network_visualizer.ForceDirectedLayout', MagicMock()),
+            # Layouts are deliberately NOT mocked: they are pure-Python and
+            # cheap, and the render paths consume the coordinates they return.
+            # A MagicMock layout yields a MagicMock position map, and
+            # `x0, y0 = pos.get(...)` then fails with "not enough values to
+            # unpack (expected 2, got 0)" -- MagicMock is truthy and iterates
+            # empty, so it slips past the `if source_pos and target_pos` guard.
         ]
         
         for p in self.patchers:
