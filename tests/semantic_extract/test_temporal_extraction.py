@@ -17,15 +17,15 @@ import warnings
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
-# ── Mock optional heavyweight dependencies before any semantica import ──────
-sys.modules.setdefault("spacy", MagicMock())
-sys.modules.setdefault("instructor", MagicMock())
-_openai_mock = MagicMock()
-sys.modules.setdefault("openai", _openai_mock)
-sys.modules.setdefault("groq", MagicMock())
-sys.modules.setdefault("sentence_transformers", MagicMock())
-sys.modules.setdefault("transformers", MagicMock())
-sys.modules.setdefault("torch", MagicMock())
+# The heavy dependencies this file used to stub out with
+# sys.modules.setdefault() -- spacy, transformers, sentence_transformers and
+# torch -- are core dependencies and are installed, while openai/instructor/
+# groq come from the llm-* extras. setdefault() is a no-op once a package is
+# actually installed, so the stubs only took effect on partial installs, and
+# there they did damage: a MagicMock in place of torch makes scipy's
+# is_torch_array() call issubclass(cls, <MagicMock>), which raises TypeError
+# and fails collection outright. Every LLM call here is patched at
+# methods.create_provider anyway, so no module-level stubbing is needed.
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 

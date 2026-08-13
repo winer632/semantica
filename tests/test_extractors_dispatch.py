@@ -49,7 +49,7 @@ mock_methods.get_triplet_method.return_value = mock_extract_triplets_hf
 
 # Now import the classes under test
 # We need to patch where they import 'methods' locally if they do
-with mocked_modules(_MOCK_MODULES, purge='semantica.semantic_extract'):
+with mocked_modules(_MOCK_MODULES):
     from semantica.semantic_extract.ner_extractor import NERExtractor
     from semantica.semantic_extract.relation_extractor import RelationExtractor
     from semantica.semantic_extract.triplet_extractor import TripletExtractor
