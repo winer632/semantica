@@ -181,6 +181,10 @@ pip install -e ".[dev]"
 pre-commit install
 ```
 
+This covers day-to-day work. Running the **whole** test suite needs several
+optional extras and a one-off model download on top — see
+[Running the whole suite](#running-the-whole-suite).
+
 ### 3. Create Branch
 
 ```bash
@@ -241,6 +245,69 @@ pytest tests/test_file.py      # Specific file
 ```
 
 **Coverage goal:** 80% minimum, 90%+ for critical modules
+
+### Running the whole suite
+
+`pip install -e ".[dev]"` is enough for most of the suite, but not all of it.
+Parts of it exercise optional backends and real models, and those tests fail —
+sometimes confusingly — when the pieces are missing.
+
+```bash
+pip install -e ".[dev,shacl,ingest-parquet,explorer,db-sql,cloud,llm-openai,llm-groq,llm-instructor]"
+pip install pytest-timeout          # names the test when one hangs
+python -m spacy download en_core_web_sm
+```
+
+Two environment variables are needed for a clean run:
+
+```bash
+export MPLBACKEND=Agg               # matplotlib's macOS GUI backend blocks forever
+export SEMANTICA_ALLOW_ANONYMOUS=true   # Explorer routes 503 without an auth mode
+pytest tests/
+```
+
+`OMP_NUM_THREADS=1` is also required, but `tests/conftest.py` sets it for you —
+please do not remove it. See the note at the top of that file: several
+dependencies bundle their own OpenMP runtime, and the first `fork()` in the
+embedding path segfaults the interpreter when OpenMP threads are already
+running. It only reproduces when two particular test files share a process, so
+it presents as an unexplained crash partway through the run rather than as a
+failing test.
+
+**Model downloads (~7.2 GB).** Extraction and embedding tests load real models
+from the HuggingFace Hub on first run: `bert-base-NER`, `rebel-large`,
+`bart-large-mnli`, `bge-small-en-v1.5`, `all-MiniLM-L6-v2`, `all-mpnet-base-v2`.
+They are cached in `~/.cache/huggingface` and only downloaded once. Behind a
+SOCKS proxy, install `httpx[socks]` first — without it the download fails and
+the embedders silently fall back to a low-dimensional stub, so the tests fail on
+values rather than on the download.
+
+Once the cache is populated you can keep the network out of the run entirely:
+
+```bash
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 pytest tests/
+```
+
+This only blocks downloads; it does not skip the model-dependent tests. With an
+empty cache they fail rather than skip — the embedders fall back to a stub, so
+you see assertion failures on dimensions and provider names (`128 != 384`,
+`'fallback' != 'sentence_transformers'`) rather than anything mentioning a
+missing model.
+
+### Checking what is installed
+
+If you created the virtualenv with `uv venv`, it has no `pip` — `python -m pip
+show <pkg>` fails with "No module named pip", which reads exactly like the
+package being absent. Use `importlib.metadata` instead; it works in every
+environment:
+
+```bash
+python -c "from importlib.metadata import version; print(version('pyarrow'))"
+```
+
+```bash
+uv pip list                     # or, for uv-managed environments
+```
 
 ---
 
