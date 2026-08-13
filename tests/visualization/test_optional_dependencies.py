@@ -99,7 +99,11 @@ class TestOptionalDependencies(unittest.TestCase):
 
     def test_analytics_visualizer_without_plotly(self):
         """Test AnalyticsVisualizer behavior when plotly is missing."""
-        with patch.dict(sys.modules, {'plotly': None, 'plotly.express': None, 'plotly.graph_objects': None}):
+        # The visualizers bind px/go at import time and check those names,
+        # so removing plotly from sys.modules has no effect once the module
+        # is already imported -- patch the bound names instead.
+        with patch(f'semantica.visualization.analytics_visualizer.px', None), \
+             patch(f'semantica.visualization.analytics_visualizer.go', None):
             from semantica.visualization.analytics_visualizer import AnalyticsVisualizer, ProcessingError
             
             viz = AnalyticsVisualizer()
@@ -111,7 +115,11 @@ class TestOptionalDependencies(unittest.TestCase):
 
     def test_semantic_network_visualizer_without_plotly(self):
         """Test SemanticNetworkVisualizer behavior when plotly is missing."""
-        with patch.dict(sys.modules, {'plotly': None, 'plotly.express': None, 'plotly.graph_objects': None}):
+        # The visualizers bind px/go at import time and check those names,
+        # so removing plotly from sys.modules has no effect once the module
+        # is already imported -- patch the bound names instead.
+        with patch(f'semantica.visualization.semantic_network_visualizer.px', None), \
+             patch(f'semantica.visualization.semantic_network_visualizer.go', None):
             from semantica.visualization.semantic_network_visualizer import SemanticNetworkVisualizer, ProcessingError
             
             viz = SemanticNetworkVisualizer()
@@ -128,7 +136,11 @@ class TestOptionalDependencies(unittest.TestCase):
 
     def test_temporal_visualizer_without_plotly(self):
         """Test TemporalVisualizer behavior when plotly is missing."""
-        with patch.dict(sys.modules, {'plotly': None, 'plotly.express': None, 'plotly.graph_objects': None}):
+        # The visualizers bind px/go at import time and check those names,
+        # so removing plotly from sys.modules has no effect once the module
+        # is already imported -- patch the bound names instead.
+        with patch(f'semantica.visualization.temporal_visualizer.px', None), \
+             patch(f'semantica.visualization.temporal_visualizer.go', None):
             from semantica.visualization.temporal_visualizer import TemporalVisualizer, ProcessingError
             
             viz = TemporalVisualizer()
