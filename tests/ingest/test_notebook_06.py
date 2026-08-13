@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from semantica.ingest import FileIngestor, WebIngestor, DBIngestor, StreamIngestor, FeedIngestor
 from semantica.kg import GraphBuilder, EntityResolver, ProvenanceTracker
+from semantica.provenance import ProvenanceManager
 from semantica.conflicts import ConflictDetector
 
 pytestmark = pytest.mark.integration
@@ -79,9 +80,18 @@ class TestNotebook06MultiSourceIntegration:
             {"source": "e2", "target": "e1", "type": "CEO_of", "source": "file1"}
         ]
         
-        with patch.object(provenance_tracker, 'track_relationship'):
+        # Relationship provenance lives on ProvenanceManager, not on the
+        # deprecated kg.ProvenanceTracker -- that class only exposes the
+        # entity-side API, so patch.object(tracker, "track_relationship")
+        # raised AttributeError. Use the supported class, as the deprecation
+        # notice on ProvenanceTracker directs.
+        provenance_manager = ProvenanceManager()
+        with patch.object(provenance_manager, 'track_relationship') as mock_track_rel:
             for rel in relationships:
-                provenance_tracker.track_relationship(rel.get("source"), rel.get("target"), rel.get("source"), rel)
+                provenance_manager.track_relationship(
+                    rel.get("source"), rel.get("target"), rel.get("type")
+                )
+        assert mock_track_rel.call_count == len(relationships)
 
         # --- Step 5: Build Unified KG ---
         builder = GraphBuilder()

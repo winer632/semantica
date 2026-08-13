@@ -304,9 +304,13 @@ class TestSnowflakeIngestor:
 
         ingestor.ingest_table("CUSTOMERS", limit=100)
 
-        # Verify LIMIT clause in query
-        executed_query = mock_cursor.execute.call_args[0][0]
-        assert "LIMIT 100" in executed_query
+        # LIMIT is bound as a parameter rather than interpolated into the SQL,
+        # so assert on the placeholder plus the bound value. Asserting the
+        # literal "LIMIT 100" would only pass again if the value were spliced
+        # back into the query string.
+        executed_query, executed_params = mock_cursor.execute.call_args[0][:2]
+        assert "LIMIT %s" in executed_query
+        assert 100 in executed_params
 
     @patch("semantica.ingest.snowflake_ingestor.SNOWFLAKE_AVAILABLE", True)
     @patch("semantica.ingest.snowflake_ingestor.snowflake")
