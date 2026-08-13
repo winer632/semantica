@@ -239,7 +239,29 @@ class ExecutionEngine:
             with self.pipeline_lock:
                 self.pipeline_status[pipeline_id] = PipelineStatus.FAILED
 
-            return ExecutionResult(success=False, output=None, errors=[str(e)])
+            # Report the same metrics the success path does. Step statuses are
+            # already recorded on the pipeline, so "how far did it get before
+            # it died" is computable here -- and it is exactly what a caller
+            # needs when diagnosing a failure. Returning a bare result dropped
+            # that telemetry precisely in the case where it matters most.
+            return ExecutionResult(
+                success=False,
+                output=None,
+                errors=[str(e)],
+                metadata={
+                    "pipeline_id": pipeline_id,
+                    "execution_time": time.time() - start_time,
+                },
+                metrics={
+                    "execution_time": time.time() - start_time,
+                    "steps_executed": len(
+                        [s for s in pipeline.steps if s.status == StepStatus.COMPLETED]
+                    ),
+                    "steps_failed": len(
+                        [s for s in pipeline.steps if s.status == StepStatus.FAILED]
+                    ),
+                },
+            )
 
     def _execute_steps(self, pipeline: Pipeline, data: Any, **options) -> Any:
         """Execute pipeline steps."""
