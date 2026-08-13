@@ -4,54 +4,61 @@ import os
 import traceback
 from unittest.mock import MagicMock
 
+import pytest
+
+from tests.module_mocks import make_mocks, mocked_modules
+
 print("Starting test script...", flush=True)
 
-# Mock transformers and torch BEFORE any project imports
-try:
-    mock_transformers = MagicMock()
-    mock_pipeline = MagicMock()
-    mock_transformers.pipeline = mock_pipeline
-    sys.modules["transformers"] = mock_transformers
-    sys.modules["torch"] = MagicMock()
-    sys.modules["torch"].cuda.is_available.return_value = False
-    
-    # Mock spacy
-    mock_spacy = MagicMock()
-    sys.modules["spacy"] = mock_spacy
-    
-    # Mock instructor
-    sys.modules["instructor"] = MagicMock()
-    
-    # Also mock semantica.semantic_extract.config to avoid initialization issues
-    mock_config_module = MagicMock()
-    mock_config_instance = MagicMock()
-    # Setup default return values for config
-    mock_config_instance.get.return_value = {}
-    mock_config_instance.get_optimization_config.return_value = {"enable_cache": False}
-    
-    mock_config_module.config = mock_config_instance
-    mock_config_module.Config = MagicMock(return_value=mock_config_instance)
-    sys.modules["semantica.semantic_extract.config"] = mock_config_module
-    
-    print("Mocks setup complete.", flush=True)
-except Exception as e:
-    print(f"Error setting up mocks: {e}", flush=True)
-    sys.exit(1)
+# Mock transformers/torch/spacy/instructor and the semantic_extract config
+# only while the modules under test are imported, and again for each test.
+#
+# These were previously assigned into sys.modules and never restored, so every
+# test module collected afterwards saw MagicMocks in their place -- including
+# semantica.semantic_extract.config, which the extractors read at call time.
+# That leak alone failed 6 tests in tests/semantic_extract/test_extractors.py,
+# which passes cleanly on its own.
+_MOCK_MODULES = make_mocks(
+    "transformers", "torch", "spacy", "instructor",
+    "semantica.semantic_extract.config",
+)
+
+mock_transformers = _MOCK_MODULES["transformers"]
+mock_pipeline = MagicMock()
+mock_transformers.pipeline = mock_pipeline
+
+_MOCK_MODULES["torch"].cuda.is_available.return_value = False
+
+mock_spacy = _MOCK_MODULES["spacy"]
+
+# Also mock semantica.semantic_extract.config to avoid initialization issues
+mock_config_module = _MOCK_MODULES["semantica.semantic_extract.config"]
+mock_config_instance = MagicMock()
+mock_config_instance.get.return_value = {}
+mock_config_instance.get_optimization_config.return_value = {"enable_cache": False}
+mock_config_module.config = mock_config_instance
+mock_config_module.Config = MagicMock(return_value=mock_config_instance)
+
+
+@pytest.fixture(autouse=True)
+def _mocked_heavy_modules():
+    """Keep the stubs live for the test body, not just for the import above."""
+    with mocked_modules(_MOCK_MODULES):
+        yield
+
 
 # Add project root
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 print(f"Added to path: {sys.path[0]}", flush=True)
 
 try:
-    print("Importing methods...", flush=True)
-    from semantica.semantic_extract.methods import extract_entities_huggingface, extract_relations_huggingface, extract_triplets_huggingface
-    print("Importing Entity class...", flush=True)
-    from semantica.semantic_extract.ner_extractor import Entity
-    print("Imports successful.", flush=True)
+    with mocked_modules(_MOCK_MODULES):
+        from semantica.semantic_extract.methods import extract_entities_huggingface, extract_relations_huggingface, extract_triplets_huggingface
+        from semantica.semantic_extract.ner_extractor import Entity
 except Exception as e:
     print(f"Import failed: {e}", flush=True)
     traceback.print_exc()
-    sys.exit(1)
+    raise
 
 def test_enhanced_impl():
     print("Testing enhanced implementation...", flush=True)
