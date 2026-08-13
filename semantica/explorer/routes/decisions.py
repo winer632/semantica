@@ -3,7 +3,8 @@ Decision routes using ContextGraph-native fallbacks.
 """
 
 import asyncio
-from typing import Optional
+from datetime import datetime
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -12,6 +13,36 @@ from ..schemas import CausalChainResponse, CausalDistanceReport, ComplianceRespo
 from ..session import GraphSession
 
 router = APIRouter(prefix="/api/decisions", tags=["Decisions"])
+
+
+def _iso_timestamp(value: Any) -> Optional[str]:
+    """Coerce a stored decision timestamp to an ISO 8601 string.
+
+    ContextGraph writes this field in two different types depending on which
+    entry point recorded the decision: ``add_decision()`` stores an ISO string,
+    while ``record_decision()`` stores ``datetime.now().timestamp()`` -- a
+    float. ``DecisionResponse.timestamp`` is typed ``Optional[str]``, and
+    pydantic v2 does not coerce float to str, so every decision written by
+    ``record_decision()`` -- the documented, README-front-page API -- made this
+    endpoint fail response validation with a 422. Normalizing here keeps the
+    wire format a single type regardless of which writer produced the node.
+
+    Epoch values are converted with ``datetime.fromtimestamp`` (local time) to
+    match ``ContextGraph._normalize_timestamp``, so a value survives the
+    round-trip instead of shifting by the UTC offset.
+    """
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float)):
+        try:
+            return datetime.fromtimestamp(value).isoformat()
+        except (OSError, OverflowError, ValueError):
+            return str(value)
+    return str(value)
 
 
 def _node_to_decision(node: dict) -> DecisionResponse:
@@ -23,7 +54,7 @@ def _node_to_decision(node: dict) -> DecisionResponse:
         reasoning=properties.get("reasoning", ""),
         outcome=properties.get("outcome", ""),
         confidence=float(properties.get("confidence", 0.0) or 0.0),
-        timestamp=properties.get("timestamp"),
+        timestamp=_iso_timestamp(properties.get("timestamp")),
         metadata=properties,
     )
 

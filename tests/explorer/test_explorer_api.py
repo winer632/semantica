@@ -1157,3 +1157,81 @@ class TestClassifyDistance:
 
     def test_large_hop_count_is_distant(self):
         assert classify_path_distance(20) == "distant"
+
+
+class TestDecisionsRecordedViaRecordDecision:
+    """Decisions created through the documented `record_decision()` entry point.
+
+    The `client` fixture above hand-builds its decision nodes with `add_node()`
+    and never sets a timestamp, so `DecisionResponse.timestamp` always received
+    `None` and validated fine. `record_decision()` -- the API the README and
+    quickstart lead with -- stores `datetime.now().timestamp()`, a float, which
+    pydantic v2 refuses to coerce into the `Optional[str]` field. That made the
+    decision routes return 422 for every real graph while this suite stayed
+    green, so these tests build the graph the way users actually do.
+    """
+
+    @pytest.fixture(scope="class")
+    def recorded_client(self):
+        graph = ContextGraph(advanced_analytics=False)
+        first = graph.record_decision(
+            category="vendor_onboarding",
+            scenario="Onboard Northwind Analytics as a tier-1 data vendor",
+            reasoning="Financials sound, ISO 27001 certified, no adverse history",
+            outcome="approved_tier_1",
+            confidence=0.91,
+            entities=["Northwind Analytics"],
+            decision_maker="vendor_risk_agent",
+        )
+        second = graph.record_decision(
+            category="payment_control",
+            scenario="Suspend payments to Cobalt Systems after the breach",
+            reasoning="Tier-3 escalation with an unresolved breach triggers clause 12",
+            outcome="suspend_payments",
+            confidence=0.88,
+            entities=["Cobalt Systems"],
+            decision_maker="vendor_risk_agent",
+        )
+        graph.add_causal_relationship(first, second, "CAUSED")
+
+        session = GraphSession(graph)
+        app = create_app(session=session)
+        with TestClient(app) as test_client:
+            test_client.decision_ids = (first, second)
+            yield test_client
+
+    def test_list_returns_recorded_decisions(self, recorded_client):
+        response = recorded_client.get("/api/decisions")
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert {item["outcome"] for item in payload} == {
+            "approved_tier_1",
+            "suspend_payments",
+        }
+
+    def test_float_timestamp_is_serialized_as_iso_string(self, recorded_client):
+        from datetime import datetime
+
+        payload = recorded_client.get("/api/decisions").json()
+
+        for item in payload:
+            assert isinstance(item["timestamp"], str)
+            # Round-trips as a real datetime rather than a stringified float.
+            datetime.fromisoformat(item["timestamp"])
+
+    def test_get_single_recorded_decision(self, recorded_client):
+        first, _ = recorded_client.decision_ids
+
+        response = recorded_client.get(f"/api/decisions/{first}")
+
+        assert response.status_code == 200
+        assert response.json()["outcome"] == "approved_tier_1"
+
+    def test_causal_chain_of_recorded_decision(self, recorded_client):
+        _, second = recorded_client.decision_ids
+
+        response = recorded_client.get(f"/api/decisions/{second}/chain")
+
+        assert response.status_code == 200
+        assert response.json()["decision_id"] == second
