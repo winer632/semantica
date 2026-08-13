@@ -126,7 +126,10 @@ class TestSemanticaFeatures(unittest.TestCase):
         filt = MetadataFilter().eq("category", "Tech").eq("year", 2024)
         
         query = np.random.rand(768).astype('float32')
-        results = search.search(query, vecs, meta, v_ids, filter=filt, k=10)
+        # The parameter is metadata_filter; `filter=` lands in **kwargs and is
+        # silently ignored, so the search returned all three documents
+        # unfiltered rather than just the Tech/2024 one.
+        results = search.search(query, vecs, meta, v_ids, metadata_filter=filt, k=10)
         
         # Should only find doc_0
         self.assertEqual(len(results), 1)
