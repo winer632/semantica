@@ -9,6 +9,10 @@ def mock_module(name):
     sys.modules[name] = m
     return m
 
+# Each case must pass input the visualizer accepts. With empty/degenerate
+# arguments the methods raise a validation error first ("No temporal events
+# found", "Could not extract nodes and edges ..."), so the assertion on the
+# missing-plotly message never had a chance to be reached.
 class TestOptionalDependencies(unittest.TestCase):
     
     @classmethod
@@ -98,25 +102,10 @@ class TestOptionalDependencies(unittest.TestCase):
         with patch.dict(sys.modules, {'plotly': None, 'plotly.express': None, 'plotly.graph_objects': None}):
             from semantica.visualization.analytics_visualizer import AnalyticsVisualizer, ProcessingError
             
-            # Need to ensure numpy is available for init (it's imported at top level)
-            # But we are testing plotly missing.
-            
             viz = AnalyticsVisualizer()
             
             with self.assertRaises(ProcessingError) as cm:
-                viz.visualize_centrality_rankings({"node1": 1.0})
-            
-            self.assertIn("Plotly is required", str(cm.exception))
-
-    def test_analytics_visualizer_without_plotly(self):
-        """Test AnalyticsVisualizer behavior when plotly is missing."""
-        with patch.dict(sys.modules, {'plotly': None, 'plotly.express': None, 'plotly.graph_objects': None}):
-            from semantica.visualization.analytics_visualizer import AnalyticsVisualizer, ProcessingError
-            
-            viz = AnalyticsVisualizer()
-            
-            with self.assertRaises(ProcessingError) as cm:
-                viz.visualize_centrality_rankings({})
+                viz.visualize_centrality_rankings({"node1": 1.0, "node2": 0.5})
             
             self.assertIn("Plotly is required", str(cm.exception))
 
@@ -128,7 +117,12 @@ class TestOptionalDependencies(unittest.TestCase):
             viz = SemanticNetworkVisualizer()
             
             with self.assertRaises(ProcessingError) as cm:
-                viz.visualize_network({})
+                viz.visualize_network(
+                    {
+                        "nodes": [{"id": "a"}, {"id": "b"}],
+                        "edges": [{"source": "a", "target": "b"}],
+                    }
+                )
             
             self.assertIn("Plotly is required", str(cm.exception))
 
@@ -140,7 +134,9 @@ class TestOptionalDependencies(unittest.TestCase):
             viz = TemporalVisualizer()
             
             with self.assertRaises(ProcessingError) as cm:
-                viz.visualize_timeline({"events": []})
+                viz.visualize_timeline(
+                    {"events": [{"timestamp": "2024-01-01", "label": "created"}]}
+                )
             
             self.assertIn("Plotly is required", str(cm.exception))
 
