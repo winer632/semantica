@@ -88,21 +88,52 @@ Extract structured text and layout from raw documents.
 from semantica.parse import DocumentParser
 
 parser = DocumentParser()
-parsed = parser.parse(sources[0])
 
-print(parsed.text[:200])  # extracted text
-print(parsed.metadata)    # title, author, date, source
+# Simplest and most portable: one string, same call for every format
+text = parser.extract_text(str(sources[0].path))
+print(text[:200])
+
+# Or parse for the structured result (tables, sections, page objects, metadata)
+# `parse` takes a path, not the FileObject that `ingest` returns — pass `.path`
+parsed = parser.parse(str(sources[0].path))
+print(parsed["full_text"][:200])  # extracted text
+print(parsed["metadata"])         # page_count / author / size, depending on format
 ```
+
+<Warning>
+  `parse()` and `parse_document()` return whatever the format-specific parser
+  produced, so **the keys differ by file type** — and they return a `dict`, so
+  use `parsed["full_text"]`, never `parsed.full_text`. There is no `"content"`
+  key in any of them.
+
+  | Input | Returns | `full_text` | `text` |
+  | :--- | :--- | :--- | :--- |
+  | `.txt` | `dict` | ✅ | ✅ |
+  | `.pdf` | `dict` (plus `pages`, `total_pages`) | ✅ | ❌ |
+  | `.docx` | `dict` (plus `tables`, `sections`, `paragraphs`, …) | ✅ | ❌ |
+  | `.html` | `HTMLData` object, **not a dict** | — | — |
+
+  `full_text` is the only key common to the dict-returning formats. If you just
+  want the text and do not care about the format, call `extract_text()` — it
+  returns a plain `str` for all four, HTML included.
+</Warning>
 
 <Tip>
   For PDFs with tables, charts, or multi-column layouts, use `DoclingParser`: it applies advanced layout analysis and returns structured table data alongside text.
 </Tip>
 
+`DoclingParser` is not part of the base install — constructing one without the
+extra raises `ImportError`:
+
+```bash
+pip install "semantica[parse-docling]"
+```
+
 ```python
 from semantica.parse import DoclingParser
 
 parser = DoclingParser()
-parsed = parser.parse(sources[0])
+parsed = parser.parse(str(sources[0].path))
 print(parsed.tables)  # structured table objects
 ```
 

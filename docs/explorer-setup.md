@@ -48,8 +48,8 @@ graph.save_to_file("my_graph.json")
 ```
 
 ```bash
-# 4. Launch Explorer
-semantica-explorer --graph my_graph.json
+# 4. Launch Explorer (SEMANTICA_ALLOW_ANONYMOUS is required for local use — see below)
+SEMANTICA_ALLOW_ANONYMOUS=true semantica-explorer --graph my_graph.json
 ```
 
 The browser opens at `http://127.0.0.1:8000`. The health endpoint confirms the server is up:
@@ -58,6 +58,32 @@ The browser opens at `http://127.0.0.1:8000`. The health endpoint confirms the s
 curl http://127.0.0.1:8000/api/health
 # {"status": "ok"}
 ```
+
+<Warning>
+  **The dashboard stays empty without one of the two auth environment variables.**
+  Every API route except `/api/health` and `/api/info` is gated by an auth
+  dependency. If neither `SEMANTICA_API_KEY` nor `SEMANTICA_ALLOW_ANONYMOUS` is
+  set, those routes reject requests with **503**, so the graph never loads in
+  the browser — while `/api/health` keeps returning `ok`, which makes the server
+  look healthy.
+
+  ```bash
+  curl http://127.0.0.1:8000/api/graph/stats
+  # {"detail":"Server is not configured for authentication. Set the
+  #   SEMANTICA_API_KEY environment variable, or explicitly opt into
+  #   unauthenticated access (development only) with SEMANTICA_ALLOW_ANONYMOUS=true."}
+  ```
+
+  Pick one before launching:
+
+  ```bash
+  # Local development — no key, explicitly opting into anonymous access
+  SEMANTICA_ALLOW_ANONYMOUS=true semantica-explorer --graph my_graph.json
+
+  # Anything else — require a key, then send it as the X-API-Key header
+  SEMANTICA_API_KEY="$(openssl rand -hex 32)" semantica-explorer --graph my_graph.json
+  ```
+</Warning>
 
 
 ## Step 1: Build and Save a ContextGraph
@@ -143,7 +169,12 @@ The browser opens automatically at `http://127.0.0.1:8000` shortly after the ser
 | `--host` |: | `127.0.0.1` | Host to bind the server |
 | `--no-browser` |: | off | Do not open a browser tab automatically |
 
-There are no flags for authentication, log level, or TLS. Those are not implemented in the CLI.
+There are no flags for authentication, log level, or TLS. Authentication is not
+absent, though — it is configured through environment variables rather than
+flags: set `SEMANTICA_API_KEY` to require a key (sent as the `X-API-Key`
+header), or `SEMANTICA_ALLOW_ANONYMOUS=true` to opt out of it for local
+development. With neither set, every route except `/api/health` and
+`/api/info` returns 503.
 
 ### Examples
 
@@ -154,15 +185,19 @@ semantica-explorer --graph my_graph.json
 # Short flags
 semantica-explorer -g my_graph.json -p 8080
 
-# Expose on the network so other machines can connect
-semantica-explorer --graph my_graph.json --host 0.0.0.0 --port 8080
+# Expose on the network so other machines can connect — always with a key
+SEMANTICA_API_KEY="$(openssl rand -hex 32)" \
+  semantica-explorer --graph my_graph.json --host 0.0.0.0 --port 8080
 
 # Headless: skip the auto-open and navigate manually
-semantica-explorer --graph my_graph.json --no-browser
+SEMANTICA_ALLOW_ANONYMOUS=true semantica-explorer --graph my_graph.json --no-browser
 ```
 
 <Warning>
-  `--host 0.0.0.0` makes Explorer reachable on every network interface. The server has no built-in authentication. Only use this on a trusted private network.
+  `--host 0.0.0.0` makes Explorer reachable on every network interface. Set
+  `SEMANTICA_API_KEY` when you do — combining a non-loopback host with
+  `SEMANTICA_ALLOW_ANONYMOUS=true` serves the whole graph to anyone who can
+  reach the port.
 </Warning>
 
 
