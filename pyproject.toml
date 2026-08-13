@@ -68,6 +68,7 @@ dependencies = [
   "lxml>=6.1.1",
   "python-docx>=1.2.0",
   "openpyxl>=3.1.5",
+  "pdfplumber>=0.11.0",
   "pillow>=12.2.0",
   "librosa>=0.9.0",
   "opencv-python>=4.13.0.92",
@@ -122,12 +123,17 @@ shacl = ["pyshacl>=0.25.0"]
 # ---- Database Connectors ----
 db-snowflake = ["snowflake-connector-python>=4.6.0", "cryptography>=49.0.0"]
 db-databricks = ["databricks-sdk>=0.60.0", "databricks-sql-connector>=4.0.0"]
+# DBIngestor (PostgreSQL / MySQL / SQLite / Oracle / SQL Server) talks to every
+# backend through SQLAlchemy. It was previously required at runtime but
+# declared in no extra at all, so `semantica.ingest.DBIngestor` raised
+# ProcessingError on first use no matter which extras you installed.
+db-sql = ["sqlalchemy>=2.0.0"]
 db-arrow = ["pyarrow>=24.0.0"]
 ingest-parquet = ["pyarrow>=24.0.0"]
 ingest-arrow = ["pyarrow>=24.0.0"]
 
 db-all = [
-  "semantica[db-snowflake,db-databricks,db-arrow]"
+  "semantica[db-snowflake,db-databricks,db-sql,db-arrow]"
 ]
 
 # ---- Embedding / Models ----
