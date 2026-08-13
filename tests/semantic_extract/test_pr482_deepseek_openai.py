@@ -243,18 +243,16 @@ class TestVerboseModeAssignment(unittest.TestCase):
         mock_instructor.from_provider.side_effect = Exception("skip")
         mock_instructor.Mode.TOOLS = "tools"
 
-        import io
-        captured = io.StringIO()
+        # verbose no longer prints to stdout -- BaseProvider logs it at DEBUG,
+        # which is the right call for a library. Assert on the log record.
         with patch("semantica.semantic_extract.providers.instructor", mock_instructor):
-            with patch("sys.stdout", captured):
+            with self.assertLogs(provider.logger, level="DEBUG") as captured:
                 try:
                     provider.generate_typed("prompt", Schema, verbose=True)
                 except Exception:
                     pass
 
-        output = captured.getvalue()
-        # verbose_mode=True should trigger the print statement
-        self.assertIn("generate_typed", output)
+        self.assertTrue(any("generate_typed" in line for line in captured.output))
 
     def test_generate_typed_verbose_false_no_print(self):
         """When verbose=False (default), generate_typed must not print anything."""
@@ -298,16 +296,16 @@ class TestVerboseModeAssignment(unittest.TestCase):
         mock_instructor.from_provider.side_effect = Exception("skip")
         mock_instructor.Mode.TOOLS = "tools"
 
-        import io
-        captured = io.StringIO()
+        # verbose no longer prints to stdout -- BaseProvider logs it at DEBUG,
+        # which is the right call for a library. Assert on the log record.
         with patch("semantica.semantic_extract.providers.instructor", mock_instructor):
-            with patch("sys.stdout", captured):
+            with self.assertLogs(provider.logger, level="DEBUG") as captured:
                 try:
                     provider.generate_typed("prompt", Schema)
                 except Exception:
                     pass
 
-        self.assertIn("generate_typed", captured.getvalue())
+        self.assertTrue(any("generate_typed" in line for line in captured.output))
 
 
 class TestDeepSeekGenerateTypedInstructorIntegration(unittest.TestCase):

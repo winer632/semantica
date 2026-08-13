@@ -181,7 +181,7 @@ class TestSemanticExtractDeepDivePart2(unittest.TestCase):
         events = detector.detect_events(text)
         
         self.assertTrue(len(events) > 0)
-        self.assertEqual(events[0].event_type, "founded")
+        self.assertEqual(events[0].event_type, "founding")
         # Check if participants were extracted (simple capitalization rule)
         # "Steve" and "Jobs" should be captured.
         # The logic captures capitalized words > 2 chars.
@@ -215,9 +215,15 @@ class TestSemanticExtractDeepDivePart2(unittest.TestCase):
         # We need to manually construct mentions because we are testing the resolver logic
         # independent of the entity extractor for this unit test
         
+        # The resolver filters candidates by metadata["entity_label"] -- "he"
+        # only matches PERSON. Without labels no candidate is compatible and it
+        # falls back to "closest preceding", which is Apple; labelling the
+        # mentions is what exercises the type-compatibility rule at all.
         mentions = [
-            Mention(text="Steve Jobs", start_char=0, end_char=10, mention_type="entity", entity_id="e1"),
-            Mention(text="Apple", start_char=19, end_char=24, mention_type="entity", entity_id="e2"),
+            Mention(text="Steve Jobs", start_char=0, end_char=10, mention_type="entity",
+                    entity_id="e1", metadata={"entity_label": "PERSON"}),
+            Mention(text="Apple", start_char=19, end_char=24, mention_type="entity",
+                    entity_id="e2", metadata={"entity_label": "ORG"}),
             Mention(text="He", start_char=26, end_char=28, mention_type="pronoun")
         ]
         

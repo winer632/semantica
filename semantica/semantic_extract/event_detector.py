@@ -114,6 +114,10 @@ class EventDetector:
 
         # Define event patterns
         self.event_patterns = {
+            # The module docstring leads with "Apple was founded in 1976 by
+            # Steve Jobs." as the usage example, but no pattern matched it, so
+            # the documented call returned an empty list.
+            "founding": r"\b(founded|founding|co-founded|established|incorporated)\b",
             "acquisition": r"\b(acquired|acquisition|buying|bought|merger|merged)\b",
             "partnership": r"\b(partnered|partnership|collaborate|collaboration)\b",
             "launch": r"\b(launch|launched|releasing|released|unveil|unveiled)\b",
