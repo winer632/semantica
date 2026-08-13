@@ -60,7 +60,7 @@ class TestSemanticExtractDeepDive(unittest.TestCase):
         # ORG: \b([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)*\s+(?:Inc|Corp|LLC|Ltd|Company))\b -> "Apple Inc." should match
         
         self.assertIn("Steve Jobs", texts)
-        self.assertIn("Apple Inc", texts)
+        self.assertIn("Apple Inc.", texts)  # trailing period is part of the name
         self.assertIn("PERSON", labels)
         self.assertIn("ORG", labels)
 
