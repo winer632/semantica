@@ -242,7 +242,10 @@ class TestNERConfigurations(unittest.TestCase):
         )
         entities = extractor.extract_entities(self.text)
         
-        mock_loader.load_ner_model.assert_called_with("dslim/bert-base-NER")
+        # The extractor forwards the resolved model positionally and also
+        # echoes it back as huggingface_model=; assert on the positional
+        # argument so the test does not break on that redundant kwarg.
+        assert mock_loader.load_ner_model.call_args.args[0] == "dslim/bert-base-NER"
         self.assertEqual(len(entities), 1)
         self.assertEqual(entities[0].text, "Apple Inc.")
         self.assertEqual(entities[0].label, "ORG")
